@@ -20,6 +20,9 @@ public class UserServiceImpl implements UserService{
     @Autowired
     EmailService emailService;
 
+    @Autowired
+    TransactionService transactionService;
+
     @Override
     @Transactional
     public BankResponse createAccount(UserRequest userRequest) {
@@ -27,7 +30,7 @@ public class UserServiceImpl implements UserService{
         //check if user already has an account
 
         if(userRepository.existsByEmail(userRequest.getEmail())){
-            BankResponse bankResponse = BankResponse.builder()
+            return BankResponse.builder()
                     .responseCode(AccounUtils.ACCOUNT_EXISTS_CODE)
                     .responseMessage(AccounUtils.ACCOUNT_EXISTS_MESSAGE)
                     .accountInfo(null)
@@ -121,6 +124,16 @@ public class UserServiceImpl implements UserService{
         User userToCredit = userRepository.findByAccountNumber(request.getAccountNumber());
         userToCredit.setAccountBalance(userToCredit.getAccountBalance().add(request.getAmount()));
         userRepository.save(userToCredit);
+
+        //save transaction
+        TransactionDto transactionDto = TransactionDto.builder()
+                .accountNumber(userToCredit.getAccountNumber())
+                .transactionType("CREDIT")
+                .transactionAmount(request.getAmount())
+                .build();
+
+        transactionService.saveTransaction(transactionDto);
+
         return BankResponse.builder()
                 .responseCode(AccounUtils.ACCOUNT_CREDITED_SUCCESS)
                 .responseMessage(AccounUtils.ACCOUNT_CREDITED_MESSAGE)
@@ -156,9 +169,22 @@ public class UserServiceImpl implements UserService{
                     .responseMessage(AccounUtils.INSUFFICIENT_BALANCE_MESSAGE)
                     .accountInfo(null)
                     .build();
-        }else{
+        }
+
+
+        else{
             userToDebit.setAccountBalance(userToDebit.getAccountBalance().subtract(request.getAmount()));
             userRepository.save(userToDebit);
+
+            //save transaction
+            TransactionDto transactionDto = TransactionDto.builder()
+                    .accountNumber(userToDebit.getAccountNumber())
+                    .transactionType("DEBIT")
+                    .transactionAmount(request.getAmount())
+                    .build();
+
+            transactionService.saveTransaction(transactionDto);
+
             return BankResponse.builder()
                     .responseCode(AccounUtils.ACCOUNT_DEBITED_SUCCESS)
                     .responseMessage(AccounUtils.ACCOUNT_DEBITED_MESSAGE)
@@ -219,6 +245,15 @@ public class UserServiceImpl implements UserService{
                 .build();
 
         emailService.sendEmailAlert(creditAlert);
+
+        //save transaction
+        TransactionDto transactionDto = TransactionDto.builder()
+                .accountNumber(destinationAccount.getAccountNumber())
+                .transactionType("CREDIT")
+                .transactionAmount(transferRequest.getAmount())
+                .build();
+
+        transactionService.saveTransaction(transactionDto);
 
         return BankResponse.builder()
                 .responseCode(AccounUtils.TRANSFER_SUCCSESSFUL_CODE)

@@ -1,10 +1,18 @@
 package com.luv2code.springboot.bankingapplication.service.impl;
 
+import com.luv2code.springboot.bankingapplication.config.JwtTokenProvider;
 import com.luv2code.springboot.bankingapplication.dto.*;
+import com.luv2code.springboot.bankingapplication.entity.Role;
 import com.luv2code.springboot.bankingapplication.entity.User;
 import com.luv2code.springboot.bankingapplication.repository.UserRepository;
 import com.luv2code.springboot.bankingapplication.utils.AccounUtils;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +20,8 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 
 @Service
+@AllArgsConstructor
+@NoArgsConstructor
 public class UserServiceImpl implements UserService{
 
     @Autowired
@@ -22,6 +32,15 @@ public class UserServiceImpl implements UserService{
 
     @Autowired
     TransactionService transactionService;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    @Autowired
+    AuthenticationManager authenticationManager;
+
+    @Autowired
+    JwtTokenProvider jwtTokenProvider;
 
     @Override
     @Transactional
@@ -48,9 +67,11 @@ public class UserServiceImpl implements UserService{
                 .accountNumber(AccounUtils.generateAccountNumber())
                 .accountBalance(BigDecimal.ZERO)
                 .email(userRequest.getEmail())
+                .password(passwordEncoder.encode(userRequest.getPassword()))
                 .phoneNumber(userRequest.getPhoneNumber())
                 .alternativePhoneNumber(userRequest.getAlternativePhoneNumber())
                 .status("ACTIVE")
+                .role(Role.valueOf("ROLE_ADMIN"))
                 .build();
 
         User savedUser = userRepository.save(newUser);
@@ -74,6 +95,25 @@ public class UserServiceImpl implements UserService{
                         .build())
                 .build();
     }
+
+    public BankResponse login(LoginDto loginDto){
+        Authentication authentication;
+        authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(loginDto.getEmail(),loginDto.getPassword()));
+                EmailDetails loginAlert = EmailDetails.builder()
+                        .subject("You are logged in!")
+                        .recipe(loginDto.getEmail())
+                        .messageBody("You are logged into your account. If you did not initiate this request,  please contact your bank!!")
+                        .build();
+
+                emailService.sendEmailAlert(loginAlert);
+                return BankResponse.builder()
+                        .responseCode("Login Success")
+                        .responseMessage(jwtTokenProvider.generateToken(authentication))
+                        .build();
+    }
+
+
 
     //balance Enquiry,name Enquiry, credit, debit, transfer
     @Override
@@ -261,6 +301,17 @@ public class UserServiceImpl implements UserService{
                 .accountInfo(null)
                 .build();
     }
+
+
+
+    public static void main(String[] args){
+
+        UserServiceImpl userService = new UserServiceImpl();
+        System.out.println(userService.passwordEncoder.encode("1234"));
+    }
+
+
+
 
 
 }
